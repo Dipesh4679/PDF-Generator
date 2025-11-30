@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Work Session Report</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f3f4f6;
+    }
+
+    .container {
+      background: #ffffff;
+      padding: 24px 32px 28px;
+      border-radius: 18px;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.10);
+    }
+
+    h1 {
+      margin: 0 0 20px;
+      font-size: 24px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="time"],
+    input[type="file"],
+    input[type="date"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #e5e7eb;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+      background-color: #f9fafb;
+    }
+
+    input[type="text"]:focus,
+    input[type="time"]:focus,
+    input[type="file"]:focus,
+    input[type="date"]:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.2);
+      background-color: #ffffff;
+    }
+
+    input[type="file"] {
+      padding: 6px 8px;
+    }
+
+    .helper {
+      font-size: 11px;
+      color: #6b7280;
+      margin-top: 4px;
+    }
+
+    .error {
+      color: #b91c1c;
+      font-size: 12px;
+      margin-top: 4px;
+      display: none;
+    }
+
+    .btn-submit {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 999px;
+      border: none;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #2563eb;
+      color: white;
+      margin-top: 8px;
+      letter-spacing: 0.03em;
+    }
+
+    .btn-submit:hover {
+      background: #1d4ed8;
+    }
+
+    .success-message {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #15803d;
+      display: none;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Work Session Submission</h1>
+
+    <form id="workForm">
+      <!-- Date (calendar picker) -->
+      <div class="field">
+        <label for="date">Date</label>
+        <input type="date" id="date" />
+        <div class="helper">Select work session date.</div>
+        <div class="error" id="dateError">Please select a valid date.</div>
+      </div>
+
+      <!-- Start Time -->
+      <div class="field">
+        <label for="startTime">Start Time</label>
+        <input type="time" id="startTime" />
+        <div class="error" id="startError">Please select start time.</div>
+      </div>
+
+      <!-- BEFORE IMAGES -->
+      <div class="field">
+        <label for="beforeImages">Before Images (Multiple)</label>
+        <input type="file" id="beforeImages" accept="image/*" multiple />
+        <div class="helper">Select multiple JPG/PNG images taken <b>before</b>.</div>
+        <div class="error" id="beforeError"></div>
+      </div>
+
+      <!-- End Time -->
+      <div class="field">
+        <label for="endTime">End Time</label>
+        <input type="time" id="endTime" />
+        <div class="error" id="endError">End time must be later than start time.</div>
+      </div>
+
+      <!-- AFTER IMAGES -->
+      <div class="field">
+        <label for="afterImages">After Images (Multiple)</label>
+        <input type="file" id="afterImages" accept="image/*" multiple />
+        <div class="helper">Select multiple JPG/PNG images taken <b>after</b>.</div>
+        <div class="error" id="afterError"></div>
+      </div>
+
+      <button type="submit" class="btn-submit">SUBMIT</button>
+
+      <div class="success-message" id="successMsg">
+        PDF generated and downloaded successfully.
+      </div>
+    </form>
+  </div>
+
+  <!-- jsPDF CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      const form = document.getElementById("workForm");
+
+      const dateInput = document.getElementById("date");
+      const startTimeInput = document.getElementById("startTime");
+      const endTimeInput = document.getElementById("endTime");
+
+      const beforeInput = document.getElementById("beforeImages");
+      const afterInput   = document.getElementById("afterImages");
+
+      const dateError   = document.getElementById("dateError");
+      const startError  = document.getElementById("startError");
+      const endError    = document.getElementById("endError");
+      const beforeError = document.getElementById("beforeError");
+      const afterError  = document.getElementById("afterError");
+      const successMsg  = document.getElementById("successMsg");
+
+      function clearErrors() {
+        [dateError, startError, endError, beforeError, afterError].forEach(el => {
+          el.style.display = "none";
+        });
+      }
+
+      function readImageAsDataURL(file) {
+        return new Promise((resolve, reject) => {
+          if (!file.type.startsWith("image/")) return resolve(null);
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Cannot read file"));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // Convert selected date (YYYY-MM-DD) -> {displayLong, fileName}
+      function formatSelectedDate(dateValue) {
+        if (!dateValue) return null;
+        const d = new Date(dateValue);
+        if (isNaN(d)) return null;
+
+        const dd = String(d.getDate()).padStart(2, "0");
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const yyyy = d.getFullYear();
+
+        return {
+          displayLong: d.toLocaleDateString("en-US", {
+            year: "numeric",
+            month: "long",
+            day: "numeric"
+          }),
+          fileName: `${yyyy}-${mm}-${dd}`
+        };
+      }
+
+      function formatTime12h(hhmm) {
+        if (!hhmm) return "";
+        const [hStr, mStr] = hhmm.split(":");
+        let h = parseInt(hStr, 10);
+        const suffix = h >= 12 ? "PM" : "AM";
+        h = h % 12;
+        if (h === 0) h = 12;
+        return `${h}:${mStr} ${suffix}`;
+      }
+
+      form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        clearErrors();
+        successMsg.style.display = "none";
+
+        let isValid = true;
+
+        const dateVal     = dateInput.value;
+        const parsedDate  = formatSelectedDate(dateVal);
+        const startVal24  = startTimeInput.value;
+        const endVal24    = endTimeInput.value;
+
+        if (!parsedDate) {
+          dateError.style.display = "block";
+          isValid = false;
+        }
+        if (!startVal24) {
+          startError.style.display = "block";
+          isValid = false;
+        }
+        if (!endVal24) {
+          endError.textContent = "Please select end time.";
+          endError.style.display = "block";
+          isValid = false;
+        }
+        if (startVal24 && endVal24 && endVal24 <= startVal24) {
+          endError.textContent = "End time must be later than start time.";
+          endError.style.display = "block";
+          isValid = false;
+        }
+
+        const beforeFiles = Array.from(beforeInput.files || []);
+        const afterFiles  = Array.from(afterInput.files || []);
+
+        if (!isValid) return;
+
+        try {
+          const beforeImages = [];
+          for (const file of beforeFiles) {
+            const dataUrl = await readImageAsDataURL(file);
+            if (dataUrl) beforeImages.push({ name: file.name, dataUrl });
+          }
+
+          const afterImages = [];
+          for (const file of afterFiles) {
+            const dataUrl = await readImageAsDataURL(file);
+            if (dataUrl) afterImages.push({ name: file.name, dataUrl });
+          }
+
+          await generatePDF({
+            dateDisplayLong : parsedDate.displayLong,
+            dateForFileName : parsedDate.fileName,
+            startTime12     : formatTime12h(startVal24),
+            endTime12       : formatTime12h(endVal24),
+            startTimeRaw    : startVal24,
+            endTimeRaw      : endVal24,
+            beforeImages,
+            afterImages
+          });
+
+          successMsg.style.display = "block";
+        } catch (err) {
+          alert("Error while reading image: " + err.message);
+        }
+      });
+
+      // ULTRA-TIGHT 5-COLUMN GRID (big images, no cont. title)
+      async function addImageGrid5(doc, images, title, startY) {
+        if (!images.length) return startY;
+
+        const pageWidth   = doc.internal.pageSize.getWidth();
+        const pageHeight  = doc.internal.pageSize.getHeight();
+        const marginX     = 15;
+        const topMargin   = 15;
+        const topPad      = 3;
+        const bottomLimit = pageHeight - 10;
+
+        const columns   = 5;
+        const colGap    = 2;
+        const rowGap    = 2;
+
+        const usableWidth = pageWidth - marginX * 2;
+        const cellWidth   = (usableWidth - colGap * (columns - 1)) / columns;
+
+        const thumbHeight = 55; // big thumbnails
+
+        let y = startY;
+
+        // if not enough space, new page
+        if (y + thumbHeight + 6 > bottomLimit) {
+          doc.addPage();
+          y = topMargin;
+        }
+
+        // Title only once
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(13);
+        doc.text(title, marginX, y);
+        y += topPad;
+
+        let rowTopY  = y;
+        let colIndex = 0;
+
+        for (let i = 0; i < images.length; i++) {
+          if (colIndex === columns) {
+            colIndex = 0;
+            rowTopY += thumbHeight + rowGap;
+          }
+
+          // new page without "(cont.)" title
+          if (colIndex === 0 && rowTopY + thumbHeight > bottomLimit) {
+            doc.addPage();
+            rowTopY = topMargin;
+          }
+
+          const imgObj = images[i];
+
+          await new Promise((resolve) => {
+            const img = new Image();
+            img.onload = function () {
+              const imgType = imgObj.dataUrl.startsWith("data:image/png") ? "PNG" : "JPEG";
+
+              let iw = img.width;
+              let ih = img.height;
+
+              // height-first scaling
+              let ratio = thumbHeight / ih;
+              let displayHeight = thumbHeight;
+              let displayWidth  = iw * ratio;
+
+              // constrain by width
+              if (displayWidth > cellWidth) {
+                ratio = cellWidth / iw;
+                displayWidth  = cellWidth;
+                displayHeight = ih * ratio;
+              }
+
+              const xCell  = marginX + colIndex * (cellWidth + colGap);
+              const xImage = xCell + (cellWidth - displayWidth) / 2;
+              const yImage = rowTopY + (thumbHeight - displayHeight) / 2;
+
+              doc.addImage(imgObj.dataUrl, imgType, xImage, yImage, displayWidth, displayHeight);
+
+              colIndex++;
+              resolve();
+            };
+            img.src = imgObj.dataUrl;
+          });
+        }
+
+        doc.setFont("helvetica", "normal");
+        return rowTopY + thumbHeight + 3;
+      }
+
+      async function generatePDF(data) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF("p", "mm", "a4");
+
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const marginX = 15;
+
+        // HEADER
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(18);
+        doc.text("Work Session Details", marginX, 20);
+        doc.setLineWidth(0.4);
+        doc.line(marginX, 22, pageWidth - marginX, 22);
+
+        // 3-column summary
+        const topInfoY = 35;
+        const colWidth = (pageWidth - marginX * 2) / 3;
+        const headers = ["DATE", "START TIME", "END TIME"];
+        const values  = [
+          data.dateDisplayLong,
+          data.startTime12,
+          data.endTime12
+        ];
+
+        doc.setFontSize(8);
+        for (let i = 0; i < 3; i++) {
+          const xCol = marginX + i * colWidth;
+          doc.text(headers[i], xCol, topInfoY);
+        }
+
+        doc.setFontSize(11);
+        for (let i = 0; i < 3; i++) {
+          const xCol = marginX + i * colWidth;
+          doc.text(values[i], xCol, topInfoY + 7);
+        }
+
+        let y = topInfoY + 18;
+
+        // BEFORE GRID
+        y = await addImageGrid5(doc, data.beforeImages, "Before Images", y);
+
+        // AFTER GRID
+        y = await addImageGrid5(doc, data.afterImages, "After Images", y);
+
+        const safeDate  = data.dateForFileName || "no-date";
+        const safeStart = (data.startTimeRaw || "").replace(":", "-");
+        const safeEnd   = (data.endTimeRaw || "").replace(":", "-");
+        const fileName  = `WorkSession_${safeDate}_${safeStart}_to_${safeEnd}.pdf`;
+
+        doc.save(fileName);
+      }
+    });
+  </script>
+</body>
+</html>
